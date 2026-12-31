@@ -1,0 +1,37 @@
+[package]
+name = "axon-bridge"
+version = "0.1.0"
+description = "Mints and burns wTT on Solana for the Axon bridge"
+edition = "2021"
+rust-version = "1.89"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "axon_bridge"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+anchor-debug = []
+custom-heap = []
+custom-panic = []
+
+[dependencies]
+# Keep every anchor-* crate in Cargo.lock on this version; newer macros do not build with 1.0.2.
+anchor-lang = { version = "=1.0.2", features = ["event-cpi", "init-if-needed"] }
+anchor-spl = "=1.0.2"
+solana-keccak-hasher = { version = "3", features = ["sha3"] }
+
+[dev-dependencies]
+litesvm = "0.10.0"
+solana-keypair = "3.0.1"
+solana-message = "3.0.1"
+solana-signer = "3.0.0"
+solana-transaction = "3.0.2"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
