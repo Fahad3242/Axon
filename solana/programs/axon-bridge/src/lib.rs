@@ -33,6 +33,7 @@ pub mod axon_bridge {
 
         ctx.accounts.config.set_inner(Config {
             admin: ctx.accounts.admin.key(),
+            pending_admin: None,
             relayer,
             mint: ctx.accounts.mint.key(),
             min_transfer,
@@ -110,6 +111,20 @@ pub mod axon_bridge {
         Ok(())
     }
 
+    /// Names the next admin, who takes over by calling `accept_admin`. Until then nothing changes,
+    /// so a mistyped key cannot lock everyone out. `None` cancels a pending change.
+    pub fn propose_admin(ctx: Context<AdminOnly>, new_admin: Option<Pubkey>) -> Result<()> {
+        ctx.accounts.config.pending_admin = new_admin;
+        Ok(())
+    }
+
+    pub fn accept_admin(ctx: Context<AcceptAdmin>) -> Result<()> {
+        let config = &mut ctx.accounts.config;
+        config.admin = ctx.accounts.new_admin.key();
+        config.pending_admin = None;
+        Ok(())
+    }
+
     pub fn set_relayer(ctx: Context<AdminOnly>, new_relayer: Pubkey) -> Result<()> {
         require_keys_neq!(new_relayer, Pubkey::default(), BridgeError::InvalidRelayer);
         ctx.accounts.config.relayer = new_relayer;
@@ -164,6 +179,7 @@ fn check_limits(min_transfer: u64, max_transfer: u64) -> Result<()> {
 #[derive(InitSpace)]
 pub struct Config {
     pub admin: Pubkey,
+    pub pending_admin: Option<Pubkey>,
     pub relayer: Pubkey,
     pub mint: Pubkey,
     pub min_transfer: u64,
@@ -293,6 +309,18 @@ pub struct AdminOnly<'info> {
         seeds = [Config::SEED],
         bump = config.bump,
         has_one = admin @ BridgeError::Unauthorized,
+    )]
+    pub config: Account<'info, Config>,
+}
+
+#[derive(Accounts)]
+pub struct AcceptAdmin<'info> {
+    pub new_admin: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [Config::SEED],
+        bump = config.bump,
+        constraint = config.pending_admin == Some(new_admin.key()) @ BridgeError::Unauthorized,
     )]
     pub config: Account<'info, Config>,
 }

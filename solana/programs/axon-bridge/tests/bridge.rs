@@ -195,6 +195,15 @@ impl Bridge {
         self.send(ix(accounts.to_account_metas(None), data), signer)
     }
 
+    fn accept_admin(&mut self, signer: &Keypair) -> Result<TransactionMetadata, String> {
+        let accounts = axon_bridge::accounts::AcceptAdmin {
+            new_admin: signer.pubkey(),
+            config: config(),
+        };
+        let data = axon_bridge::instruction::AcceptAdmin {};
+        self.send(ix(accounts.to_account_metas(None), data), signer)
+    }
+
     fn read<T: AccountDeserialize>(&self, address: &Pubkey) -> T {
         let account = self.svm.get_account(address).unwrap();
         T::try_deserialize(&mut account.data.as_slice()).unwrap()
@@ -425,6 +434,56 @@ fn relayer_rotation() {
         .unwrap();
     assert_fails(bridge.mint(1, UNIT), "Unauthorized");
     bridge.mint_as(&replacement, [1; 32], UNIT).unwrap();
+}
+
+#[test]
+fn admin_handover_needs_both_sides() {
+    use axon_bridge::instruction::{ProposeAdmin, SetPaused};
+    let mut bridge = Bridge::new();
+    let (admin, next, other) = (
+        bridge.admin.insecure_clone(),
+        bridge.user.insecure_clone(),
+        bridge.relayer.insecure_clone(),
+    );
+    let propose = |key: &Keypair| ProposeAdmin {
+        new_admin: Some(key.pubkey()),
+    };
+
+    // Nobody can accept without a proposal, or propose themselves.
+    assert_fails(bridge.accept_admin(&next), "Unauthorized");
+    assert_fails(bridge.admin_call(&next, propose(&next)), "Unauthorized");
+
+    // A proposal alone changes nothing, and only its target can accept it.
+    bridge.admin_call(&admin, propose(&next)).unwrap();
+    assert_fails(
+        bridge.admin_call(&next, SetPaused { paused: true }),
+        "Unauthorized",
+    );
+    assert_fails(bridge.accept_admin(&other), "Unauthorized");
+
+    // It can be cancelled, or replaced by a newer one.
+    bridge
+        .admin_call(&admin, ProposeAdmin { new_admin: None })
+        .unwrap();
+    assert_fails(bridge.accept_admin(&next), "Unauthorized");
+    bridge.admin_call(&admin, propose(&other)).unwrap();
+    bridge.admin_call(&admin, propose(&next)).unwrap();
+    assert_fails(bridge.accept_admin(&other), "Unauthorized");
+
+    bridge.accept_admin(&next).unwrap();
+    let cfg: Config = bridge.read(&config());
+    assert_eq!(cfg.admin, next.pubkey());
+    assert!(cfg.pending_admin.is_none());
+
+    // The old admin is out, and the used proposal cannot be replayed.
+    assert_fails(
+        bridge.admin_call(&admin, SetPaused { paused: true }),
+        "Unauthorized",
+    );
+    assert_fails(bridge.accept_admin(&next), "Unauthorized");
+    bridge
+        .admin_call(&next, SetPaused { paused: true })
+        .unwrap();
 }
 
 #[test]

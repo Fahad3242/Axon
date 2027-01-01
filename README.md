@@ -41,14 +41,14 @@ Testnet only: one relayer key can mint wTT, and another can release TT. Neither 
 
 ### Test
 
-The Solana program needs Anchor 1.0.2. Build it before testing, because the tests run the compiled program.
+The Solana program needs Anchor 1.0.2. Build it before testing, because the tests run the compiled program. `--ignore-keys` is needed because the program's keypair is not in the repo.
 
 ```bash
 forge test
 ```
 
 ```bash
-cd solana && anchor build && cargo test
+cd solana && anchor build --ignore-keys && cargo test
 ```
 
 ### Deploy the vault on Sepolia
@@ -64,7 +64,7 @@ forge script script/DeploySolanaVault.s.sol:DeploySolanaVault --rpc-url $SEPOLIA
 The program's keypair is not in the repo, so create your own the first time. This updates the program ID in the source. Back up `solana/target/deploy/axon_bridge-keypair.json`, and never commit it.
 
 ```bash
-cd solana && anchor keys sync && anchor build && anchor deploy --provider.cluster devnet
+cd solana && anchor keys sync --provider.cluster devnet && anchor build && anchor deploy --provider.cluster devnet
 ```
 
 Then initialize it once, with the wallet that deployed it. The transfer limits (`MIN_TRANSFER`, `MAX_TRANSFER`, in whole wTT) must match the vault's, or a lock could be too large to mint.
@@ -72,3 +72,5 @@ Then initialize it once, with the wallet that deployed it. The transfer limits (
 ```bash
 cd solana && npm ci && ANCHOR_PROVIDER_URL=https://api.devnet.solana.com ANCHOR_WALLET=~/.config/solana/id.json RELAYER_PUBKEY=<relayer public key> npm run initialize
 ```
+
+To change the admin later, the current admin calls `propose_admin` with the new key, then the new admin calls `accept_admin`. The admin is separate from the program's upgrade authority, so move that too with `solana program set-upgrade-authority`.
